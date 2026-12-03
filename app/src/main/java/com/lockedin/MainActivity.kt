@@ -23,7 +23,7 @@ class MainActivity:Activity(){
  private lateinit var root:LinearLayout;private lateinit var nav:LinearLayout;private lateinit var sv:ScrollView;private lateinit var shell:LinearLayout
  private lateinit var ring:RingView;private lateinit var flame:TorchView;private lateinit var bars:BarsView;private lateinit var heat:HeatView
  private val H=Handler(Looper.getMainLooper());private var first=true;private var tab="today";private var page="";private var popId="";private var pv:MediaPlayer?=null
- private val items=ArrayList<View>()
+ private val items=ArrayList<View>();private lateinit var zui:ZarvisUI
  private val tick=object:Runnable{override fun run(){if(page=="")render();H.postDelayed(this,30000)}}
  private val M=ViewGroup.LayoutParams.MATCH_PARENT;private val W=ViewGroup.LayoutParams.WRAP_CONTENT
  private var nEt:EditText?=null;private var gEt:EditText?=null;private var nDraft:String?=null;private var gDraft:String?=null
@@ -43,16 +43,17 @@ class MainActivity:Activity(){
   N.ch(this);ring=RingView(this);flame=TorchView(this);bars=BarsView(this);heat=HeatView(this)
   sv=ScrollView(this);root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(d(18f),d(48f),d(18f),d(20f))};sv.addView(root)
   nav=LinearLayout(this).apply{setPadding(0,d(4f),0,d(8f))}
-  shell=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;addView(sv,LinearLayout.LayoutParams(M,0,1f));addView(nav,LinearLayout.LayoutParams(M,W))};setContentView(shell)
+  shell=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;addView(sv,LinearLayout.LayoutParams(M,0,1f));addView(nav,LinearLayout.LayoutParams(M,W))};val frame=FrameLayout(this);frame.addView(shell,FrameLayout.LayoutParams(M,M));setContentView(frame);zui=ZarvisUI(this,frame);window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
   if(Build.VERSION.SDK_INT>=33)requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),1)
   Scheduler.all(this)}
  override fun onNewIntent(i:Intent){super.onNewIntent(i);setIntent(i)}
- override fun onResume(){super.onResume();if(!::root.isInitialized)return;H.removeCallbacks(tick);H.post(tick);H.removeCallbacks(cdTick);H.post(cdTick);if(guardAsk)checkGuard() else GuardService.ensure(this);if(pr().getBoolean("dnd_on",false)&&pr().getLong("focus",0)<=System.currentTimeMillis())Dnd.off(this);var ex=false
+ override fun onResume(){super.onResume();if(!::root.isInitialized)return;zui.resumed();H.removeCallbacks(tick);H.post(tick);H.removeCallbacks(cdTick);H.post(cdTick);if(guardAsk)checkGuard() else GuardService.ensure(this);if(pr().getBoolean("dnd_on",false)&&pr().getLong("focus",0)<=System.currentTimeMillis())Dnd.off(this);var ex=false
   if(intent.getBooleanExtra("audit",false)){intent.removeExtra("audit");ex=true;audit()}
   val sid=intent.getStringExtra("skipId");if(sid!=null){intent.removeExtra("skipId");ex=true;skipDialog(sid)}
+  if(intent.getBooleanExtra("zchat",false)){val zq=intent.getStringExtra("zq");intent.removeExtra("zchat");intent.removeExtra("zq");ex=true;zui.openChat(zq)}
   if(!ex&&pr().getBoolean("onb",false)&&Store.nowMin()>=pr().getInt("ah",22)*60+pr().getInt("am",0)&&!pr().getBoolean("aud_"+Store.day(),false)&&pr().getString("autoaud","")!=Store.day()&&Store.todays(this).any{it.strict}){pr().edit().putString("autoaud",Store.day()).apply();ex=true;audit()}
   if(!ex)H.postDelayed({dailyPopup()},700)}
- override fun onPause(){super.onPause();H.removeCallbacks(tick);H.removeCallbacks(cdTick)}
+ override fun onPause(){super.onPause();if(::zui.isInitialized)zui.paused();H.removeCallbacks(tick);H.removeCallbacks(cdTick)}
  // ---------- ui helpers ----------
  private fun bgd(c:Int,r:Float=16f,st:Int=0)=GradientDrawable().apply{setColor(c);cornerRadius=dp(r);if(st!=0)setStroke(d(1.5f),st)}
  private fun tx(s:String,sz:Float,col:Int=TX,bold:Boolean=false)=TextView(this).apply{text=s;textSize=sz;setTextColor(col);if(bold)typeface=Typeface.create("sans-serif-condensed",Typeface.BOLD)}
@@ -97,7 +98,7 @@ class MainActivity:Activity(){
  private fun render(celebrate:Boolean=false){
   REDUCE=pr().getBoolean("reduce",false);val th=pr().getInt("theme",-1);applyTheme(if(th>=0)minOf(th,Store.rankIdx(this)) else Store.rankIdx(this),th==-2);window.statusBarColor=BG;window.navigationBarColor=BG;window.decorView.systemUiVisibility=if(LIGHT)(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR) else 0;sv.setBackgroundColor(BG);shell.setBackgroundColor(BG)
   items.clear();cds.clear();root.removeAllViews()
-  val onb=!pr().getBoolean("onb",false)
+  val onb=!pr().getBoolean("onb",false);zui.syncBubble(!onb&&page=="")
   if(!onb&&page=="audit"){nav.visibility=View.GONE;auditPage();return}
   if(onb||page=="profile"){nav.visibility=View.GONE;profilePage(onb);return}
   nav.visibility=View.VISIBLE
@@ -113,7 +114,7 @@ class MainActivity:Activity(){
   if(last<0||rk<last)pr().edit().putInt("rk",rk).putInt("xpseen",xp).apply() else if(rk>last){val e=xp-pr().getInt("xpseen",0);pr().edit().putInt("rk",rk).putInt("xpseen",xp).apply();rankUp(rk,e)}}
 
  private fun homeTab(celebrate:Boolean){
- put(tx(L.greet(this),16f,TX,true).apply{setPadding(0,0,0,d(10f))})
+ put(tx(L.greet(this),16f,TX,true).apply{setPadding(0,0,0,d(10f))});put(zui.homeCard())
   val aTime=pr().getInt("ah",22)*60+pr().getInt("am",0)
   if(Store.auditPending(this))put(card(AMBER).apply{addView(tx(t("a_pend"),13f,AMBER,true));addView(small(t("a_start")){audit()},LinearLayout.LayoutParams(W,W).apply{topMargin=d(8f)})})
   else if(!pr().getBoolean("aud_"+Store.day(),false)&&Store.nowMin()>=aTime&&Store.todays(this).any{it.strict})put(card(AMBER).apply{addView(tx(t("a_risktoday"),13f,AMBER,true));addView(small(t("a_start")){audit()},LinearLayout.LayoutParams(W,W).apply{topMargin=d(8f)})})
@@ -220,6 +221,7 @@ class MainActivity:Activity(){
   H.postDelayed({try{pv?.release()}catch(e:Exception){};pv=null},4000)}
  private fun settingsTab(){
   val p=pr()
+  grp("ZARVIS"){addView(row("ZARVIS","AI model, notifications, quiet hours, memory","›"){zui.openSettings()})}
   grp(t("set_sched")){addView(row(t("sunwin"),t("sunwin_d"),fmt(p.getInt("sh",23),0)+" - "+fmt(p.getInt("eh",6),0)){pick(p.getInt("sh",23),0){h,_->pick(p.getInt("eh",6),0){h2,_->p.edit().putInt("sh",h).putInt("eh",h2).apply();render()}}});addView(divider())
    addView(row(t("audtime"),t("aud_d"),fmt(p.getInt("ah",22),p.getInt("am",0))){pick(p.getInt("ah",22),p.getInt("am",0)){h,m->p.edit().putInt("ah",h).putInt("am",m).apply();Scheduler.audit(this@MainActivity);render()}})}
   grp(t("set_audio")){addView(row(t("tonecur"),toneName(),t("preview"),RED){preview()});addView(divider())
@@ -244,7 +246,7 @@ class MainActivity:Activity(){
  private fun saveProfile(){val e=pr().edit();nEt?.let{e.putString("name",it.text.toString().trim().ifBlank{"Yash"})};gEt?.let{e.putString("goal",it.text.toString().trim().ifBlank{"my goal"})};e.apply();nDraft=null;gDraft=null}
  private fun profilePage(onb:Boolean){
   if(!onb)put(btn(t("back"),false){saveProfile();page="";render()})
-  put(tx(if(onb)t("welcome") else t("profile"),26f,TX,true).apply{setPadding(0,d(6f),0,d(6f))})
+  put(tx(if(onb)t("welcome") else t("profile"),26f,TX,true).apply{setPadding(0,d(6f),0,d(6f))});put(zui.introCard())
   put(lab(t("lang")));for((i,n) in listOf("English","Hinglish","हिन्दी").withIndex())put(btn(n,pr().getInt("lang",1)==i){saveProfile();pr().edit().putInt("lang",i).apply();render()})
   put(lab(t("name")));nEt=EditText(this).apply{setText(nDraft?:Store.name(this@MainActivity));setTextColor(TX);setHintTextColor(MUT);hint=t("name");addTextChangedListener(watch{nDraft=it})};put(card().apply{addView(nEt)})
   put(lab(t("goal")));gEt=EditText(this).apply{setText(gDraft?:(if(pr().getString("goal",null)==null&&onb)"" else Store.goal(this@MainActivity)));addTextChangedListener(watch{gDraft=it});setTextColor(TX);setHintTextColor(MUT);hint=t("goalhint");inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;minLines=5;gravity=Gravity.TOP;textSize=14f}
@@ -261,7 +263,7 @@ class MainActivity:Activity(){
   l.addView(tx(t("rankup"),14f,MUT,true).apply{letterSpacing=.3f;gravity=Gravity.CENTER});l.addView(em,LinearLayout.LayoutParams(d(120f),d(120f)).apply{topMargin=d(20f);bottomMargin=d(20f)})
   l.addView(tx(Store.RANKS[idx].first,34f,TX,true).apply{gravity=Gravity.CENTER});if(earned>0)l.addView(tx("+"+earned+" "+t("xpearn"),14f,GREEN,true).apply{gravity=Gravity.CENTER;setPadding(0,d(8f),0,d(24f))})
   l.addView(btn(t("cont")){dl.dismiss()});dl.setContentView(l);dl.show()}
- override fun onActivityResult(rq:Int,rs:Int,d:Intent?){super.onActivityResult(rq,rs,d);if(rs!=RESULT_OK||d==null)return
+ override fun onActivityResult(rq:Int,rs:Int,d:Intent?){super.onActivityResult(rq,rs,d);if(::zui.isInitialized&&zui.onResult(rq,rs,d))return;if(rs!=RESULT_OK||d==null)return
   val u:Uri?=if(rq==11)picked(d) else d.data
   if(rq==12&&u!=null)try{contentResolver.takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION)}catch(e:Exception){}
   if(u!=null)pr().edit().putString("tone",u.toString()).apply() else pr().edit().remove("tone").apply();toast(t("toneset"));render()}
@@ -305,7 +307,7 @@ class MainActivity:Activity(){
  private class MissRec(val t:Task,val st:Int){var r=0;var av=0;var prev="";var chg=""}
  private var aRecs=ArrayList<MissRec>();private var aRes:List<Store.TaskRes> = emptyList();private var aRef=Array(4){""}
  private var aOut:Store.AuditOut?=null;private var aMsgs:List<String> = emptyList();private var aLocked:List<String> = emptyList();private val aCol=ArrayList<()->Unit>()
- override fun onBackPressed(){if(page!=""){page="";aOut=null;render()}else super.onBackPressed()}
+ override fun onBackPressed(){if(::zui.isInitialized&&zui.back())return;if(page!=""){page="";aOut=null;render()}else super.onBackPressed()}
  private fun audit(){
   if(page=="audit"&&aOut==null)return
   aDay=if(Store.auditPending(this))Store.key(1) else Store.day()
@@ -331,7 +333,7 @@ class MainActivity:Activity(){
   when(aStep){0->aSummary();1->aQuality();2->aMissed();3->aReflect();else->aEnd()}}
  private fun aSummary(){
   val n=aRes.size;val dn=aRes.count{it.st==2};val pn=aRes.count{it.st==1};val mn=aRes.count{it.st==0};val rate=if(n==0)0 else ((dn+.5f*pn)*100/n).toInt()
-  put(tx(t("a_h1"),22f,TX,true).apply{setPadding(0,d(6f),0,d(4f))});put(tx(t("a_auto"),12f,MUT).apply{setPadding(0,0,0,d(10f))})
+  put(tx(t("a_h1"),22f,TX,true).apply{setPadding(0,d(6f),0,d(4f))});put(zui.auditCard(Zarvis.auditOpen(this)));put(tx(t("a_auto"),12f,MUT).apply{setPadding(0,0,0,d(10f))})
   put(card().apply{addView(tx(t("a_rate"),11f,MUT,true).apply{letterSpacing=.14f});addView(tx(rate.toString()+"%",36f,TX,true));addView(tx(t("a_tot")+": "+n,12f,MUT).apply{setPadding(0,0,0,d(10f))})
    addView(LinearLayout(this@MainActivity).apply{addView(stat(dn,t("a_cd"),GREEN));addView(stat(pn,t("a_pt"),AMBER));addView(stat(mn,t("a_ms"),RED))})})
   aRes.forEach{r->put(card().apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;addView(tx(r.t.title,15f,TX,true),LinearLayout.LayoutParams(0,W,1f));addView(tx(t(when(r.st){2->"a_cd";1->"a_pt";else->"a_ms"}),12f,when(r.st){2->GREEN;1->AMBER;else->RED},true))})}
@@ -352,6 +354,7 @@ class MainActivity:Activity(){
   aNav(false)}
  private fun aReflect(){
   put(tx(t("a_hr"),22f,TX,true).apply{setPadding(0,d(6f),0,d(10f))})
+  put(zui.auditCard(Zarvis.adaptiveQ(this,aRes.filter{it.st<2}.map{it.t.title})))
   val eds=(0..3).map{i->edit("",aRef[i]){s->aRef[i]=s}};for(i in 0..3)put(card().apply{addView(tx(t("a_r"+(i+1)),14f,TX,true));addView(eds[i])})
   val s1=spin((0..2).map{t("sa"+it)},aSat){aSat=it};val s2=spin((0..2).map{t("t30_"+it)},a30){a30=it}
   put(card().apply{addView(tx(t("a_r5"),14f,TX,true));addView(s1)});put(card(RED).apply{addView(tx(t("a_30"),14f,TX,true));addView(s2)})
@@ -374,7 +377,7 @@ class MainActivity:Activity(){
    val sc=Store.score(this,aRes,aQ,refl,a30);val out=Store.finishAudit(this,sc,aRes,aDay);aOut=out
    aRecs.forEach{Store.addFail(this,it.t.title,it.r,it.av,aDay)}
    val free=if(out.punish)Store.apps(this).filter{Store.locks(this).optLong(it.second,0)<System.currentTimeMillis()}.shuffled().take(out.lockCount) else emptyList()
-   free.forEach{Store.lock(this,it.second,out.lockHours)};aLocked=free.map{it.first};aMsgs=feedback(out)}
+   free.forEach{Store.lock(this,it.second,out.lockHours)};aLocked=free.map{it.first};aMsgs=feedback(out);Zarvis.saveAudit(this,aDay,out)}
   val o=aOut!!;val sc=o.score;val col=if(sc.total>=80)GREEN else if(sc.total>=60)AMBER else RED
   put(tx(t("a_end"),22f,TX,true).apply{setPadding(0,d(6f),0,d(4f))})
   put(tx(if(sc.total<75)t("a_end_lo") else t("a_end_hi")+" "+t("a_ap"+(Calendar.getInstance().get(Calendar.DAY_OF_YEAR)%3)),14f,MUT).apply{setPadding(0,0,0,d(10f))})
@@ -387,5 +390,6 @@ class MainActivity:Activity(){
     addView(prow(t("p_dur"),L.f(this@MainActivity,"p_hours","h" to o.lockHours.toString())));addView(prow(t("p_rs"),t("p_rsv")));addView(prow(t("p_st"),t("p_lk")));addView(tx(t("p_stay"),12f,MUT).apply{setPadding(0,d(8f),0,0)})}})
   else if(o.warn)put(card(AMBER).apply{addView(tx(t("p_warn"),13f,AMBER,true))})
   put(card().apply{aMsgs.forEach{addView(tx(it,14f).apply{setPadding(0,d(4f),0,d(4f))})}})
+  put(zui.auditCard(Zarvis.assessment(this,o),when(L.lang(this)){0->"Talk to ZARVIS ›";2->"ZARVIS से बात करें ›";else->"ZARVIS se baat kijiye ›"}){page="";aStep=0;aOut=null;render(o.pass||o.shield);zui.openChat(null,if(L.lang(this)==0)"Review my audit today and tell me what to improve" else "Aaj ka audit review kijiye aur bataiye kya improve karun")})
   put(btn(t("ok")){page="";aStep=0;aOut=null;render(o.pass||o.shield)})}
 }
