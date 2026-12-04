@@ -109,14 +109,12 @@ object Store{
    TaskRes(t,st,on,el)}}
  fun levelIdx(s:Int)=if(s>=90)0 else if(s>=80)1 else if(s>=70)2 else if(s>=60)3 else if(s>=40)4 else 5
  class Score(val comp:Int,val qual:Int,val disc:Int,val cons:Int,val self:Int,val total:Int,val focus:Int)
- fun score(c:Context,res:List<TaskRes>,q:IntArray,refl:Int,a30:Int):Score{val n=maxOf(1,res.size)
+ fun score(c:Context,res:List<TaskRes>):Score{val n=maxOf(1,res.size)
   val comp=((res.count{it.st==2}+.5f*res.count{it.st==1})*100/n).toInt()
-  val qual=(((q[0]+q[1]+(6-q[2])+q[3])/4f-1f)*25f).toInt().coerceIn(0,100)
   val disc=res.count{it.onTime&&it.st>0}*100/n
   var sum=0;var cnt=0;for(i in 1..6){val v=p(c).getInt("h_"+key(i),-1);if(v>=0){sum+=v;cnt++}};val cons=if(cnt>0)sum/cnt else comp
-  val self=(refl*14+when(a30){0->30;1->15;else->0}).coerceIn(0,100)
-  val total=(comp*.4f+qual*.2f+disc*.2f+cons*.1f+self*.1f).toInt().coerceIn(0,100)
-  return Score(comp,qual,disc,cons,self,total,(q[0]-1)*25)}
+  val total=((comp*.4f+disc*.2f+cons*.1f)/.7f).toInt().coerceIn(0,100)
+  return Score(comp,0,disc,cons,0,total,comp)}
  fun addFail(c:Context,title:String,reason:Int,avoid:Int,d:String=day()){val a=JSONArray(p(c).getString("fl","[]"));a.put(JSONObject().put("d",d).put("t",title).put("r",reason).put("a",avoid));p(c).edit().putString("fl",tail(a,200).toString()).apply()}
  fun recurring(c:Context):Pair<Int,Int>?{val a=JSONArray(p(c).getString("fl","[]"));val cnt=IntArray(8);val ks=(0..6).map{key(it)}.toSet()
   for(i in 0 until a.length()){val o=a.getJSONObject(i);if(o.getString("d") in ks)cnt[o.getInt("r").coerceIn(0,7)]++}

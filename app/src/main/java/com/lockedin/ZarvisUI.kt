@@ -203,6 +203,14 @@ class ZarvisUI(private val a: Activity, private val content: FrameLayout) {
     private var statusTv: TextView? = null
     private var modelTv: TextView? = null
     private val rel = Runnable { if (!busy) ZarvisLocalAI.release() }
+    private var aMode = false
+    private var aItems: List<Zarvis.AuditItem> = emptyList()
+    private var aIdx = 0
+    private var aTotal = 0
+    private var aFinal = ""
+    private var aCb: ((List<Zarvis.AuditItem>, String) -> Unit)? = null
+    private var chipScroll: HorizontalScrollView? = null
+    private var chipRow: LinearLayout? = null
 
     private fun d(v: Float) = a.dp(v).toInt()
     private fun s(en: String, hg: String, hi: String) = when (L.lang(a)) { 0 -> en; 2 -> hi; else -> hg }
@@ -358,6 +366,10 @@ class ZarvisUI(private val a: Activity, private val content: FrameLayout) {
         val ls = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(d(14f), d(10f), d(14f), d(10f)) }; list = ls
         sc.addView(ls)
         root.addView(sc, LinearLayout.LayoutParams(M, 0, 1f))
+        val cs = HorizontalScrollView(a).apply { isHorizontalScrollBarEnabled = false; visibility = View.GONE; setPadding(d(12f), d(6f), d(12f), d(2f)) }
+        val cr = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
+        cs.addView(cr); chipScroll = cs; chipRow = cr
+        root.addView(cs, LinearLayout.LayoutParams(M, W))
 
         val bar = LinearLayout(a).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(d(12f), d(8f), d(12f), d(12f)) }
         val et = EditText(a).apply {
@@ -387,6 +399,7 @@ class ZarvisUI(private val a: Activity, private val content: FrameLayout) {
     }
 
     private fun closeChat() {
+        aMode = false; chipScroll = null; chipRow = null
         ZarvisLocalAI.cancel(); busy = false
         (a.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(input?.windowToken, 0)
         chatRoot?.let { content.removeView(it) }; chatRoot = null; list = null; scroll = null; input = null; hdrCore = null; bigCore = null
@@ -433,6 +446,7 @@ class ZarvisUI(private val a: Activity, private val content: FrameLayout) {
     private fun send(text: String) {
         val t = text.trim()
         if (t.isEmpty() || busy || chatRoot == null) return
+        if (aMode && aIdx < aItems.size) { input?.setText(""); auditAnswer(Zarvis.classifyReason(t), t); return }
         input?.setText("")
         if (msgs.isEmpty()) { list?.removeAllViews(); bigCore = null }
         val hist = ArrayList(msgs)
@@ -447,8 +461,63 @@ class ZarvisUI(private val a: Activity, private val content: FrameLayout) {
             busy = false; setCore(ZState.IDLE)
             val fin = acc.toString().trim().ifBlank { Zarvis.templateReply(a, t) }
             tvz.text = fin
-            msgs.add(ZMsg(false, fin)); Zarvis.save(a, msgs)
+            msgs.add(ZMsg(false, fin)); if (!aMode) Zarvis.save(a, msgs)
         })
+    }
+
+    // ---------- audit as a conversation with ZARVIS ----------
+    private fun setChips(labels: List<String>, onTap: (Int) -> Unit) {
+        val cr = chipRow ?: return; val cs = chipScroll ?: return
+        cr.removeAllViews()
+        if (labels.isEmpty()) { cs.visibility = View.GONE; return }
+        labels.forEachIndexed { i, l ->
+            cr.addView(tv(l, 13f).apply { setPadding(d(14f), d(9f), d(14f), d(9f)); background = bg(0xFF0A1730.toInt(), 20f, ZC.BLUE, 1.2f); setOnClickListener { onTap(i) } },
+                LinearLayout.LayoutParams(W, W).apply { marginEnd = d(8f) })
+        }
+        cs.visibility = View.VISIBLE
+    }
+
+    fun startAudit(items: List<Zarvis.AuditItem>, total: Int, onDone: (List<Zarvis.AuditItem>, String) -> Unit) {
+        closeMenu(); closeCompact()
+        if (chatRoot != null) closeChat()
+        msgs = ArrayList(); aItems = items; aIdx = 0; aTotal = total; aCb = onDone; aFinal = ""
+        buildChat(); aMode = true; applyBubble()
+        list?.removeAllViews(); bigCore = null
+        auditStep(null)
+    }
+
+    private fun auditAnswer(reason: Int, text: String) {
+        if (busy || !aMode) return
+        val it = aItems.getOrNull(aIdx) ?: return
+        it.r = reason; it.av = Zarvis.inferAvoid(reason); it.note = text
+        val shown = if (text.isNotBlank()) text else L.t(a, "r$reason")
+        val um = ZMsg(true, shown); msgs.add(um); addBubble(um); setChips(emptyList()) {}
+        aIdx++
+        auditStep(it)
+    }
+
+    private fun auditStep(answered: Zarvis.AuditItem?) {
+        val next = aItems.getOrNull(aIdx)
+        busy = true; setCore(ZState.THINKING)
+        val tvz = addBubble(ZMsg(false, "…")); scrollDown()
+        val acc = StringBuilder()
+        val note = Zarvis.auditNote(a, aItems, aTotal, answered, next)
+        Zarvis.auditSay(a, ArrayList(msgs), note, { ch ->
+            if (acc.isEmpty()) { tvz.text = ""; setCore(ZState.RESPONDING) }
+            acc.append(ch); tvz.text = acc.toString(); scrollDown()
+        }, {
+            busy = false; setCore(ZState.IDLE)
+            val fin = acc.toString().trim().ifBlank { Zarvis.auditFallback(a, aItems, aTotal, answered, next) }
+            tvz.text = fin; msgs.add(ZMsg(false, fin)); scrollDown()
+            if (next != null) setChips((0..7).map { L.t(a, "r$it") }) { i -> auditAnswer(i, "") }
+            else { aFinal = fin; setChips(listOf(s("View result ›", "Result dekhein ›", "रिज़ल्ट देखें ›"))) { auditFinish() } }
+        }, { Zarvis.auditFallback(a, aItems, aTotal, answered, next) })
+    }
+
+    private fun auditFinish() {
+        val cb = aCb; val items = aItems; val fin = aFinal
+        closeChat()
+        cb?.invoke(items, fin)
     }
 
     // ---------- settings ----------

@@ -47,7 +47,7 @@ class MainActivity:Activity(){
   if(Build.VERSION.SDK_INT>=33)requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),1)
   Scheduler.all(this)}
  override fun onNewIntent(i:Intent){super.onNewIntent(i);setIntent(i)}
- override fun onResume(){super.onResume();if(!::root.isInitialized)return;zui.resumed();H.removeCallbacks(tick);H.post(tick);H.removeCallbacks(cdTick);H.post(cdTick);if(guardAsk)checkGuard() else GuardService.ensure(this);if(pr().getBoolean("dnd_on",false)&&pr().getLong("focus",0)<=System.currentTimeMillis())Dnd.off(this);var ex=false
+ override fun onResume(){super.onResume();if(!::root.isInitialized)return;zui.resumed();H.postDelayed({Zarvis.refreshCasual(this)},30000);H.removeCallbacks(tick);H.post(tick);H.removeCallbacks(cdTick);H.post(cdTick);if(guardAsk)checkGuard() else GuardService.ensure(this);if(pr().getBoolean("dnd_on",false)&&pr().getLong("focus",0)<=System.currentTimeMillis())Dnd.off(this);var ex=false
   if(intent.getBooleanExtra("audit",false)){intent.removeExtra("audit");ex=true;audit()}
   val sid=intent.getStringExtra("skipId");if(sid!=null){intent.removeExtra("skipId");ex=true;skipDialog(sid)}
   if(intent.getBooleanExtra("zchat",false)){val zq=intent.getStringExtra("zq");intent.removeExtra("zchat");intent.removeExtra("zq");ex=true;zui.openChat(zq)}
@@ -306,7 +306,7 @@ class MainActivity:Activity(){
  private var aStep=0;private var aQ=IntArray(4){3};private var a30=1;private var aSat=1
  private class MissRec(val t:Task,val st:Int){var r=0;var av=0;var prev="";var chg=""}
  private var aRecs=ArrayList<MissRec>();private var aRes:List<Store.TaskRes> = emptyList();private var aRef=Array(4){""}
- private var aOut:Store.AuditOut?=null;private var aMsgs:List<String> = emptyList();private var aLocked:List<String> = emptyList();private val aCol=ArrayList<()->Unit>()
+ private var aAssess="";private var aOut:Store.AuditOut?=null;private var aMsgs:List<String> = emptyList();private var aLocked:List<String> = emptyList();private val aCol=ArrayList<()->Unit>()
  override fun onBackPressed(){if(::zui.isInitialized&&zui.back())return;if(page!=""){page="";aOut=null;render()}else super.onBackPressed()}
  private fun audit(){
   if(page=="audit"&&aOut==null)return
@@ -314,7 +314,7 @@ class MainActivity:Activity(){
   val st=Store.tasksOn(this,aDay).filter{it.strict}
   if(st.isEmpty()){toast(t("nostrict"));return}
   if(pr().getBoolean("aud_"+aDay,false)){toast(t("auddone"));return}
-  aStep=0;aQ=IntArray(4){3};a30=1;aSat=1;aRef=Array(4){""};aOut=null;aRes=Store.taskResults(this,aDay)
+  aStep=0;aQ=IntArray(4){3};a30=1;aSat=1;aRef=Array(4){""};aOut=null;aAssess="";aRes=Store.taskResults(this,aDay)
   aRecs=ArrayList(aRes.filter{it.st<2}.map{MissRec(it.t,it.st)});page="audit";tab="today";render()}
  private fun stat(n:Int,l:String,col:Int)=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;layoutParams=LinearLayout.LayoutParams(0,W,1f);addView(tx(n.toString(),26f,col,true));addView(tx(l,11f,MUT))}
  private fun spin(items:List<String>,sel:Int,onSel:(Int)->Unit={}):Spinner{val ad=object:ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,items){
@@ -329,15 +329,17 @@ class MainActivity:Activity(){
   put(row)}
  private fun auditPage(){aCol.clear()
   put(tx(t("a_title"),12f,MUT,true).apply{letterSpacing=.16f;setPadding(0,d(4f),0,0)})
-  if(aStep<4)put(tx(L.f(this,"a_step","n" to (aStep+1).toString()),12f,MUT))
   when(aStep){0->aSummary();1->aQuality();2->aMissed();3->aReflect();else->aEnd()}}
  private fun aSummary(){
   val n=aRes.size;val dn=aRes.count{it.st==2};val pn=aRes.count{it.st==1};val mn=aRes.count{it.st==0};val rate=if(n==0)0 else ((dn+.5f*pn)*100/n).toInt()
-  put(tx(t("a_h1"),22f,TX,true).apply{setPadding(0,d(6f),0,d(4f))});put(zui.auditCard(Zarvis.auditOpen(this)));put(tx(t("a_auto"),12f,MUT).apply{setPadding(0,0,0,d(10f))})
+  put(tx(t("a_h1"),22f,TX,true).apply{setPadding(0,d(6f),0,d(4f))});put(tx(t("a_auto"),12f,MUT).apply{setPadding(0,0,0,d(10f))})
   put(card().apply{addView(tx(t("a_rate"),11f,MUT,true).apply{letterSpacing=.14f});addView(tx(rate.toString()+"%",36f,TX,true));addView(tx(t("a_tot")+": "+n,12f,MUT).apply{setPadding(0,0,0,d(10f))})
    addView(LinearLayout(this@MainActivity).apply{addView(stat(dn,t("a_cd"),GREEN));addView(stat(pn,t("a_pt"),AMBER));addView(stat(mn,t("a_ms"),RED))})})
   aRes.forEach{r->put(card().apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;addView(tx(r.t.title,15f,TX,true),LinearLayout.LayoutParams(0,W,1f));addView(tx(t(when(r.st){2->"a_cd";1->"a_pt";else->"a_ms"}),12f,when(r.st){2->GREEN;1->AMBER;else->RED},true))})}
-  aNav(false)}
+  put(btn(when(L.lang(this)){0->"Start audit with ZARVIS";2->"ZARVIS के साथ ऑडिट शुरू करें";else->"ZARVIS ke saath audit shuru kijiye"}){startZAudit()})}
+ private fun startZAudit(){
+  val items=aRecs.map{Zarvis.AuditItem(it.t.title,it.st)}
+  zui.startAudit(items,aRes.size){res,fin->res.forEachIndexed{k,x->val rc=aRecs[k];rc.r=x.r;rc.av=x.av;rc.prev=x.note};aAssess=fin;aStep=4;render()}}
  private fun aQuality(){
   put(tx(t("a_hq"),22f,TX,true).apply{setPadding(0,d(6f),0,d(2f))});put(tx(t("a_scale"),12f,MUT).apply{setPadding(0,0,0,d(10f))})
   for(i in 0..3){val vt=tx(aQ[i].toString(),18f,RED,true)
@@ -363,26 +365,24 @@ class MainActivity:Activity(){
  private fun feedback(o:Store.AuditOut):List<String>{val sc=o.score;val l=ArrayList<String>()
   l.add(t("f_lead"+L.inten(this)+(if(sc.total>=75)0 else if(sc.total>=60)1 else 2)))
   l.add(L.f(this,"f_lv","lv" to t("lv"+o.level),"s" to sc.total.toString()))
-  val dims=intArrayOf(sc.comp,sc.qual,sc.disc,sc.cons,sc.self);val wi=dims.indices.minByOrNull{dims[it]}!!;l.add(t("f_p"+L.inten(this))+" "+t("f_d"+wi))
+  val dims=intArrayOf(sc.comp,sc.disc,sc.cons);val dix=intArrayOf(0,2,3);val wi=dix[dims.indices.minByOrNull{dims[it]}!!];l.add(t("f_p"+L.inten(this))+" "+t("f_d"+wi))
   aRecs.map{it.r}.distinct().take(2).forEach{l.add(t("f_p"+L.inten(this))+" "+t("f_r"+it))}
   val av=aRecs.count{it.av==0};if(av>0)l.add(L.f(this,"f_av","n" to av.toString()))
   Store.recurring(this)?.let{l.add(L.f(this,"w_rec","r" to t("r"+it.first),"n" to it.second.toString()))}
   Store.consecutive(this)?.let{l.add(L.f(this,"w_cons","t" to it.first,"n" to it.second.toString()))}
-  l.add(t(when(a30){2->"f_30n";1->"f_30m";else->"f_30y"}))
   aRecs.firstOrNull{it.chg.isNotBlank()}?.let{l.add(L.f(this,"f_ch","c" to it.chg.trim()))}
-  if(aRef[0].isNotBlank())l.add(L.f(this,"f_ach","c" to aRef[0].trim()))
   l.add(t("f_t"+L.inten(this)));return l}
  private fun aEnd(){
-  if(aOut==null){val refl=aRef.count{it.isNotBlank()}+1
-   val sc=Store.score(this,aRes,aQ,refl,a30);val out=Store.finishAudit(this,sc,aRes,aDay);aOut=out
+  if(aOut==null){
+   val sc=Store.score(this,aRes);val out=Store.finishAudit(this,sc,aRes,aDay);aOut=out
    aRecs.forEach{Store.addFail(this,it.t.title,it.r,it.av,aDay)}
    val free=if(out.punish)Store.apps(this).filter{Store.locks(this).optLong(it.second,0)<System.currentTimeMillis()}.shuffled().take(out.lockCount) else emptyList()
-   free.forEach{Store.lock(this,it.second,out.lockHours)};aLocked=free.map{it.first};aMsgs=feedback(out);Zarvis.saveAudit(this,aDay,out)}
+   free.forEach{Store.lock(this,it.second,out.lockHours)};aLocked=free.map{it.first};aMsgs=feedback(out);Zarvis.saveAudit(this,aDay,out,aAssess)}
   val o=aOut!!;val sc=o.score;val col=if(sc.total>=80)GREEN else if(sc.total>=60)AMBER else RED
   put(tx(t("a_end"),22f,TX,true).apply{setPadding(0,d(6f),0,d(4f))})
   put(tx(if(sc.total<75)t("a_end_lo") else t("a_end_hi")+" "+t("a_ap"+(Calendar.getInstance().get(Calendar.DAY_OF_YEAR)%3)),14f,MUT).apply{setPadding(0,0,0,d(10f))})
   put(card(col).apply{addView(tx(t("a_score"),11f,MUT,true).apply{letterSpacing=.14f});addView(tx(sc.total.toString(),44f,col,true));addView(tx(t("lv"+o.level),16f,TX,true))})
-  put(card().apply{listOf(sc.comp,sc.qual,sc.disc,sc.cons,sc.self).forEachIndexed{i,v->addView(LinearLayout(this@MainActivity).apply{gravity=Gravity.CENTER_VERTICAL;setPadding(0,d(5f),0,d(3f));addView(tx(t("c"+i),13f,TX),LinearLayout.LayoutParams(0,W,1f));addView(tx(v.toString()+"%",13f,MUT,true))})
+  put(card().apply{listOf(0 to sc.comp,2 to sc.disc,3 to sc.cons).forEach{(i,v)->addView(LinearLayout(this@MainActivity).apply{gravity=Gravity.CENTER_VERTICAL;setPadding(0,d(5f),0,d(3f));addView(tx(t("c"+i),13f,TX),LinearLayout.LayoutParams(0,W,1f));addView(tx(v.toString()+"%",13f,MUT,true))})
     addView(LinearLayout(this@MainActivity).apply{addView(View(this@MainActivity).apply{background=bgd(RED,3f)},LinearLayout.LayoutParams(0,d(5f),maxOf(1f,v.toFloat())));addView(View(this@MainActivity).apply{background=bgd(TRACK,3f)},LinearLayout.LayoutParams(0,d(5f),maxOf(0f,100f-v)))})}})
   put(card().apply{addView(tx(if(o.pass)t("s_plus") else if(o.shield)t("s_shd") else t("s_brk"),14f,if(o.pass||o.shield)GREEN else RED,true));if(o.reward.isNotEmpty())addView(tx(o.reward,12f,MUT))})
   if(o.punish)put(card(RED).apply{addView(tx(t("p_viol"),15f,RED,true).apply{letterSpacing=.1f})
@@ -390,6 +390,6 @@ class MainActivity:Activity(){
     addView(prow(t("p_dur"),L.f(this@MainActivity,"p_hours","h" to o.lockHours.toString())));addView(prow(t("p_rs"),t("p_rsv")));addView(prow(t("p_st"),t("p_lk")));addView(tx(t("p_stay"),12f,MUT).apply{setPadding(0,d(8f),0,0)})}})
   else if(o.warn)put(card(AMBER).apply{addView(tx(t("p_warn"),13f,AMBER,true))})
   put(card().apply{aMsgs.forEach{addView(tx(it,14f).apply{setPadding(0,d(4f),0,d(4f))})}})
-  put(zui.auditCard(Zarvis.assessment(this,o),when(L.lang(this)){0->"Talk to ZARVIS ›";2->"ZARVIS से बात करें ›";else->"ZARVIS se baat kijiye ›"}){page="";aStep=0;aOut=null;render(o.pass||o.shield);zui.openChat(null,if(L.lang(this)==0)"Review my audit today and tell me what to improve" else "Aaj ka audit review kijiye aur bataiye kya improve karun")})
+  put(zui.auditCard(if(aAssess.isNotBlank())aAssess else Zarvis.assessment(this,o),when(L.lang(this)){0->"Talk to ZARVIS ›";2->"ZARVIS से बात करें ›";else->"ZARVIS se baat kijiye ›"}){page="";aStep=0;aOut=null;render(o.pass||o.shield);zui.openChat(null,if(L.lang(this)==0)"Review my audit today and tell me what to improve" else "Aaj ka audit review kijiye aur bataiye kya improve karun")})
   put(btn(t("ok")){page="";aStep=0;aOut=null;render(o.pass||o.shield)})}
 }
