@@ -4,7 +4,7 @@ plugins{id("com.android.application");id("org.jetbrains.kotlin.android")}
 // true  = includes Google LiteRT-LM (local AI model, no API key, no cost).
 // false = ZARVIS runs in basic (template) mode with no external library.
 // If the GitHub build ever fails because of the AI library, change this to false, upload this one file, build again.
-val withAI = true
+val withAI = false
 
 android{
  namespace="com.lockedin";compileSdk=34
